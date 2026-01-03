@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <title>Compositor Musical Interativo</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; }
+        input, textarea, select { margin: 10px 0; padding: 10px; width: 100%; }
+        button { padding: 10px 20px; background: #4CAF50; color: white; border: none; cursor: pointer; }
+        button:hover { background: #45a049; }
+        #suggestions, #melodyOutput { margin-top: 20px; padding: 10px; background: #f0f0f0; }
+        #controls { margin-top: 20px; }
+    </style>
+</head>
+<body>
+    <h1>Compositor Musical Interativo</h1>
+    
+    <h2>1. Insira a Letra da Música</h2>
+    <textarea id="lyrics" placeholder="Digite a letra aqui..."></textarea>
+    <button onclick="generateChords()">Gerar Acordes</button>
+    <div id="suggestions"></div>
+
+    <h2>2. Configure a Melodia</h2>
+    <p>Selecione os instrumentos:</p>
+    <select id="instrumentSelect" multiple>
+        <option value="piano">Piano</option>
+        <option value="guitar">Violão</option>
+        <option value="bass">Baixo</option>
+    </select>
+    <p>Tempo por verso (sugerido/min/máx):</p>
+    <div id="tempoInputs"></div>
+    <button onclick="applyGlobalTempo('min')">Aplicar Tempo Mínimo</button>
+    <button onclick="applyGlobalTempo('max')">Aplicar Tempo Máximo</button>
+    <button onclick="applyGlobalTempo('sugerido')">Aplicar Tempo Sugerido</button>
+
+    <h2>3. Tocar Melodia</h2>
+    <button onclick="playMelody()">Tocar Melodia</button>
+    <button onclick="stopMelody()">Parar Melodia</button>
+    <div id="melodyOutput"></div>
+
+    <script>
+        let chords = [];
+        let melodySequence = [];
+        let players = {};
+        let melodyPart = null;
+
+        // Gerar acordes simples baseado na letra
+        function generateChords() {
+            const lyrics = document.getElementById('lyrics').value.toLowerCase().split('\n');
+            chords = lyrics.map(line => {
+                if (line.includes('amor') || line.includes('feliz')) return 'C';
+                if (line.includes('triste') || line.includes('dor')) return 'Am';
+                if (line.includes('rock') || line.includes('energia')) return 'E';
+                return 'C';
+            });
+            
+            document.getElementById('suggestions').innerHTML = `<p>Acordes sugeridos:</p><ul>${chords.map((c,i) => `<li>Verso ${i+1}: ${c}</li>`).join('')}</ul>`;
+
+            // Criar inputs de tempo para cada verso
+            const tempoDiv = document.getElementById('tempoInputs');
+            tempoDiv.innerHTML = '';
+            chords.forEach((c,i) => {
+                tempoDiv.innerHTML += `
+                    <p>Verso ${i+1}:</p>
+                    Sugerido: <input type="number" id="tempoSugerido${i}" value="1" step="0.1">
+                    Mínimo: <input type="number" id="tempoMin${i}" value="0.5" step="0.1">
+                    Máximo: <input type="number" id="tempoMax${i}" value="2" step="0.1">
+                `;
+            });
+        }
+
+        function applyGlobalTempo(tipo) {
+            chords.forEach((c,i) => {
+                const val = document.getElementById(`tempo${tipo.charAt(0).toUpperCase() + tipo.slice(1)}${i}`).value;
+                document.getElementById(`tempoSugerido${i}`).value = val;
+            });
+        }
+
+        function getSelectedInstruments() {
+            const select = document.getElementById('instrumentSelect');
+            return Array.from(select.selectedOptions).map(o => o.value);
+        }
+
+        async function playMelody() {
+            await Tone.start();
+            stopMelody();
+
+            const instruments = getSelectedInstruments();
+            // Criar sintetizadores para cada instrumento
+            players = {};
+            instruments.forEach(inst => {
+                players[inst] = new Tone.Synth().toDestination();
+            });
+
+            // Criar sequência de melodia
+            melodySequence = [];
+            chords.forEach((c,i) => {
+                const duration = parseFloat(document.getElementById(`tempoSugerido${i}`).value) + 'n';
+                // Aqui geramos notas baseadas no acorde, para soar como melodia
+                const notes = chordToMelody(c);
+                melodySequence.push({notes, duration});
+            });
+
+            // Tocar a sequência
+            let now = Tone.now();
+            melodySequence.forEach(seq => {
+                seq.notes.forEach(note => {
+                    instruments.forEach(inst => {
+                        players[inst].triggerAttackRelease(note, seq.duration, now);
+                    });
+                });
+                now += Tone.Time(seq.duration).toSeconds();
+            });
+
+            document.getElementById('melodyOutput').innerHTML = `<p>Melodia tocando...</p>`;
+        }
+
+        function stopMelody() {
+            Tone.Transport.stop();
+            Object.values(players).forEach(p => p.releaseAll());
+            document.getElementById('melodyOutput').innerHTML = `<p>Melodia parada.</p>`;
+        }
+
+        function chordToMelody(chord) {
+            // Notas simples baseadas no acorde
+            const mapping = {
+                'C': ['C4','E4','G4','E4'],
+                'Am': ['A3','C4','E4','C4'],
+                'E': ['E4','G#4','B4','G#4']
+            };
+            return mapping[chord] || ['C4','E4','G4','E4'];
+        }
+    </script>
+</body>
+</html>
